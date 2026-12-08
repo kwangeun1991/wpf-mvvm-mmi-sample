@@ -68,7 +68,8 @@ public sealed class MainViewModel : ViewModelBase
         Log("Recipe ready.");
     }
 
-    private async Task RunAllAsync()
+    /// <summary>Public so tests can await the whole run.</summary>
+    public async Task RunAllAsync()
     {
         _cts = new CancellationTokenSource();
         IsRunning = true;

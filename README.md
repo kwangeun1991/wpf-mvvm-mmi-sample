@@ -11,6 +11,15 @@ Requires Windows and the .NET 8 SDK.
 dotnet run
 ```
 
+## Test
+
+```
+dotnet test WpfMvvmSample.Tests
+```
+
+Tests use a fake `IEquipmentService`, so no window and no real equipment are needed.
+They cover: normal run, alarm, stop, reset, log order and `PropertyChanged`.
+
 ## Structure
 
 | Folder | Role |

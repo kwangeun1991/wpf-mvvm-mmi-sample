@@ -8,4 +8,12 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
+  <!-- The test project lives in a subfolder; keep its files out of the app build. -->
+  <ItemGroup>
+    <Compile Remove="WpfMvvmSample.Tests\**" />
+    <EmbeddedResource Remove="WpfMvvmSample.Tests\**" />
+    <None Remove="WpfMvvmSample.Tests\**" />
+    <Page Remove="WpfMvvmSample.Tests\**" />
+  </ItemGroup>
+
 </Project>
