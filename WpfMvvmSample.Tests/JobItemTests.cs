@@ -27,4 +27,20 @@ public class JobItemTests
 
         Assert.Equal(0, count);
     }
+
+    [Fact]
+    public void Editable_properties_raise_PropertyChanged()
+    {
+        var job = new JobItem("Align", 100);
+        var changed = new List<string?>();
+        job.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        job.Name = "Align 2";
+        job.DurationMs = 200;
+        job.SimulateError = true;
+
+        Assert.Equal(
+            new[] { nameof(JobItem.Name), nameof(JobItem.DurationMs), nameof(JobItem.SimulateError) },
+            changed);
+    }
 }

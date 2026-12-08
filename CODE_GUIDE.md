@@ -1,94 +1,93 @@
-# Code Guide
+# Code Guide (v2)
 
-A walkthrough of how the app works, for reading and for interviews.
+How the app works, for reading and for interviews.
 
-## 1. MVVM in one picture
+## 1. Big picture
 
 ```
-View (MainWindow.xaml)  <--binding-->  ViewModel (MainViewModel)  --uses-->  Model (JobItem)
-                                              |
-                                              +--uses--> IEquipmentService (FakeEquipmentService)
+View (MainWindow.xaml) <-binding-> MainViewModel --> JobItem (Model)
+                                        |
+                                        +--> IEquipmentService --> SecsGemEquipmentService --> SimulatedEquipment
+                                        +--> IRecipeRepository --> SqliteRecipeRepository
 ```
 
 | Part | Job | Knows about |
 |---|---|---|
-| View | Draws the screen | Only binding names |
-| ViewModel | Holds screen state and commands | Model, service interface |
-| Model | One recipe step and its status | Nothing else |
-| Service | Talks to the equipment | Model |
+| View | Draws the screen | Binding names only |
+| ViewModel | Holds screen state and commands | Two interfaces, not their implementations |
+| Model | Steps, records, messages | Nothing else |
+| Services | Equipment and storage | Models |
 
-The View never calls the equipment. The ViewModel never touches buttons.
+`MainWindow.xaml.cs` is the only place that picks the implementations.
 
-## 2. File by file
+## 2. Files
 
-### ViewModels/ViewModelBase.cs
-`SetProperty` stores a new value and raises `PropertyChanged`. WPF listens to this event and refreshes the bound control.
-`[CallerMemberName]` fills in the property name automatically.
+### ViewModels
+- `ViewModelBase.SetProperty`: stores a value and raises `PropertyChanged`. WPF refreshes the bound control.
+- `RelayCommand`, `AsyncRelayCommand`: turn methods into `ICommand` for buttons. The async one blocks double clicks.
+- `MainViewModel`:
+  - `Jobs`: the steps in the grid. `Logs`, `SecsLog`, `History`, `RecipeNames`: lists for the screen.
+  - Recipe editing: `AddStep`, `RemoveStep`, `MoveStep`, `SaveRecipe`, `LoadRecipe`.
+  - `ValidateRecipe`: needs at least one step, a name per step, time 0 to 600000 ms.
+  - `RunAllAsync`: validates, resets statuses, runs steps one by one, stops on Stop (Canceled) or on an error (Failed), and always writes a history record in `finally`.
 
-### ViewModels/RelayCommand.cs
-A button needs an `ICommand`. `RelayCommand` wraps a method into one.
-- `CanExecute` decides if the button is enabled.
-- `AsyncRelayCommand` sets `_isRunning` while the task runs, so a second click is blocked.
-- It hooks `CommandManager.RequerySuggested` so WPF re-checks `CanExecute` on its own.
+### Models
+- `JobItem`: one step. Name, time and alarm flag are editable and raise `PropertyChanged`.
+- `RecipeStep`: the stored form of a step. `RunRecord`: one history line.
+- `SecsMessage`: stream, function, description and named items. `Code` gives text like `S2F41`.
 
-### Models/JobItem.cs
-One recipe step with `Name`, `DurationMs`, and `Status`.
-`Status` raises `PropertyChanged`, so the list row changes color when the status changes.
+### Services: storage
+- `IRecipeRepository`: names, load, save, add history, get history.
+- `SqliteRecipeRepository`:
+  - Tables: `Recipes`, `RecipeSteps` (with `Position` to keep order), `RunHistory`.
+  - All values go through parameters (`$name`), so quotes in names cannot break SQL.
+  - Save runs in one transaction: delete old steps, insert new steps.
 
-### Services/IEquipmentService.cs and FakeEquipmentService.cs
-The interface has one method: `RunJobAsync(job, cancellationToken)`.
-The fake version waits with `Task.Delay` and throws when `SimulateError` is true.
-A real SECS/GEM driver would implement the same interface. The ViewModel stays unchanged.
-
-### ViewModels/MainViewModel.cs
-- `Jobs` and `Logs` are `ObservableCollection`, so adding or removing items updates the list.
-- `Reset` builds the recipe. With `IncludeAlarmJob`, it adds a step that fails.
-- `RunAllAsync` runs steps one by one:
-  1. Create a `CancellationTokenSource`.
-  2. For each step: set `Running`, await the service, set `Done`.
-  3. `OperationCanceledException` means Stop was pressed: set `Canceled`, stop.
-  4. Any other exception means an alarm: set `Failed`, stop.
-  5. `finally` always resets `IsRunning` and disposes the token source.
-- `StopCommand` calls `_cts.Cancel()`. The running `Task.Delay` throws at once.
-
-### Views/MainWindow.xaml
-- `Command="{Binding StartCommand}"`: the button calls the ViewModel.
-- `ItemsSource="{Binding Jobs}"`: the list shows the collection.
-- `DataTrigger` on `Status`: picks the text color. No code-behind needed.
-
-### Views/MainWindow.xaml.cs
-Creates the ViewModel and sets it as `DataContext`. This is the only place that chooses `FakeEquipmentService`.
+### Services: equipment
+- `IEquipmentService`: `RunJobAsync(job, cancellationToken)`.
+- `SecsGemEquipmentService` (host side) for one job:
+  1. Send `S2F41` START.
+  2. Read replies from the equipment: `S2F42` ack, `S6F11` events (host answers `S6F12`), `S5F1` alarm (host answers `S5F2`, then throws `EquipmentAlarmException`).
+  3. On cancel: send `S2F41` STOP, then rethrow.
+  4. Reports every message through the `Traffic` event.
+- `SimulatedEquipment` (equipment side): an `async IAsyncEnumerable` that yields the replies. It waits the step time with `Task.Delay`, then yields a completion event or an alarm.
+- `ITrafficSource`: lets the ViewModel show the message log without knowing the concrete service.
 
 ## 3. Flow when Start is pressed
 
 ```
-Click Start
-  -> AsyncRelayCommand.Execute
-  -> MainViewModel.RunAllAsync
-  -> for each job: IEquipmentService.RunJobAsync
-  -> job.Status changes -> PropertyChanged -> row color changes
-  -> Logs.Insert -> log list updates
+Start -> RunAllAsync -> validate -> for each step: RunJobAsync
+  -> S2F41 / S2F42 / S6F11 ... messages appear in the SECS/GEM tab
+  -> job.Status changes -> row color changes
+  -> finally: history record saved to SQLite -> History tab updated
 ```
 
-## 4. Interview Q&A
+## 4. Tests (xUnit)
 
-**Why MVVM?**
-The screen and the logic are separated, so the logic can be tested without a window, and the UI can change without touching the logic.
+Run `dotnet test WpfMvvmSample.Tests`.
 
-**Why an interface for the equipment?**
-So the fake driver can be swapped for a real one (for example SECS/GEM), and so tests can use a mock.
+| File | What it checks |
+|---|---|
+| `MainViewModelTests.cs` | Default recipe, run, alarm, stop, reset, log order, validation, add/remove/move, save/load, history |
+| `SecsGemTests.cs` | Message flow, alarm and ack, cancel sends STOP, unknown command, unknown message, message text |
+| `SqliteRecipeRepositoryTests.cs` | Round trip, replace, missing recipe, sorted names, reopen, quote safety, history order and limit |
+| `JobItemTests.cs` | `PropertyChanged` rules |
+| `TestDoubles.cs` | Instant, blocking and in-memory fakes |
 
-**How does Stop work?**
-`CancellationToken`. Stop calls `Cancel()`, the awaiting call throws `OperationCanceledException`, and the ViewModel marks the step as canceled.
+## 5. Interview Q&A
 
-**Why `AsyncRelayCommand` instead of `async void` in a click handler?**
-It blocks double execution and keeps the button state in sync with the running state.
+**Why MVVM?** The screen and the logic are separate, so the logic is testable without a window.
 
-**Why `ObservableCollection`?**
-It raises change events when items are added or removed. A plain `List` would not update the screen.
+**Why interfaces for equipment and storage?** To swap a real SECS/GEM driver or another database in without touching the ViewModel, and to use fakes in tests.
 
-**What would you do next?**
-Unit tests for `MainViewModel` with a mock service, SQLite for recipes, and a real SECS/GEM driver.
+**How does Stop work?** `CancellationToken`. Cancel makes the awaiting `Task.Delay` throw. The host sends STOP to the equipment and rethrows. The ViewModel marks the step Canceled.
 
-**You have no C# work experience. How did you build this?**
-I used an AI coding agent for the first draft, then read each file, ran it, and can explain every part. I use the same method for new languages at work.
+**How is the alarm handled?** The equipment yields `S5F1`. The host acknowledges with `S5F2` and throws `EquipmentAlarmException`. The ViewModel marks the step Failed and stops the run.
+
+**Is this real SECS/GEM?** No. It is a simplified model of the message flow (stream, function, acks, events, alarms). Real SECS/GEM uses binary SECS-II data over HSMS (TCP) or SECS-I (serial), plus state machines and connection handling. I would use a library for that.
+
+**How do you prevent SQL injection?** Parameterized queries. There is a test with a malicious recipe name.
+
+**What would you do next?** A real SECS/GEM library, recipe parameters, user roles, and an AI helper that reads alarm logs and suggests causes.
+
+**You have no C# work experience. How did you build this?** I used an AI coding agent for the first draft, then read each file, ran it, tested it, and can explain every part. I use the same method for new languages at work.

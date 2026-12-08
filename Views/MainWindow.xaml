@@ -1,47 +1,82 @@
 <Window x:Class="WpfMvvmSample.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MMI Recipe Runner (WPF MVVM sample)" Height="480" Width="720"
+        Title="MMI Recipe Runner v2 (WPF MVVM sample)" Height="640" Width="1000"
         WindowStartupLocation="CenterScreen">
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="2*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- Top bar: commands are bound, there is no click handler in code-behind -->
+        <!-- Run bar: commands are bound, there is no click handler in code-behind -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
             <Button Content="Start" Command="{Binding StartCommand}" Width="80" Margin="0,0,8,0"/>
             <Button Content="Stop" Command="{Binding StopCommand}" Width="80" Margin="0,0,8,0"/>
             <Button Content="Reset" Command="{Binding ResetCommand}" Width="80" Margin="0,0,16,0"/>
-            <CheckBox Content="Include alarm step" IsChecked="{Binding IncludeAlarmJob}"
-                      VerticalAlignment="Center"/>
-            <TextBlock Text="Status:" Margin="24,0,4,0" VerticalAlignment="Center"/>
+            <TextBlock Text="Status:" Margin="16,0,4,0" VerticalAlignment="Center"/>
             <TextBlock Text="{Binding StatusText}" FontWeight="Bold" VerticalAlignment="Center"/>
         </StackPanel>
 
-        <!-- Job list: row color follows JobItem.Status -->
-        <ListView Grid.Row="1" ItemsSource="{Binding Jobs}">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <!-- Recipe bar: disabled while a recipe is running -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                            <Setter Property="IsEnabled" Value="False"/>
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.ItemTemplate>
-                <DataTemplate>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="110"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Name}"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="SemiBold">
-                            <TextBlock.Style>
+            </StackPanel.Style>
+            <TextBlock Text="Recipe:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <ComboBox ItemsSource="{Binding RecipeNames}" SelectedItem="{Binding SelectedRecipe}"
+                      Width="160" Margin="0,0,16,0"/>
+            <TextBlock Text="Save as:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBox Text="{Binding RecipeName, UpdateSourceTrigger=PropertyChanged}"
+                     Width="160" Margin="0,0,8,0"/>
+            <Button Content="Save" Command="{Binding SaveRecipeCommand}" Width="70"/>
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.3*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Recipe editor -->
+            <Grid Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button Content="Add step" Command="{Binding AddStepCommand}" Width="80" Margin="0,0,6,0"/>
+                    <Button Content="Remove" Command="{Binding RemoveStepCommand}" Width="80" Margin="0,0,6,0"/>
+                    <Button Content="Up" Command="{Binding MoveUpCommand}" Width="50" Margin="0,0,6,0"/>
+                    <Button Content="Down" Command="{Binding MoveDownCommand}" Width="50"/>
+                </StackPanel>
+
+                <DataGrid Grid.Row="1" ItemsSource="{Binding Jobs}"
+                          SelectedItem="{Binding SelectedJob, Mode=TwoWay}"
+                          AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                          CanUserSortColumns="False" SelectionMode="Single"
+                          IsReadOnly="{Binding IsRunning}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Step" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Time (ms)" Binding="{Binding DurationMs}" Width="90"/>
+                        <DataGridCheckBoxColumn Header="Alarm"
+                                                Binding="{Binding SimulateError, UpdateSourceTrigger=PropertyChanged}"
+                                                Width="60"/>
+                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" IsReadOnly="True" Width="90">
+                            <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="Gray"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Status}" Value="Running">
                                             <Setter Property="Foreground" Value="DodgerBlue"/>
@@ -57,14 +92,25 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
 
-        <TextBlock Grid.Row="2" Text="Log" FontWeight="Bold" Margin="0,8,0,4"/>
-        <ListBox Grid.Row="3" ItemsSource="{Binding Logs}" FontFamily="Consolas"/>
+            <!-- Logs, equipment messages, history -->
+            <TabControl Grid.Column="2">
+                <TabItem Header="Log">
+                    <ListBox ItemsSource="{Binding Logs}" FontFamily="Consolas"/>
+                </TabItem>
+                <TabItem Header="SECS/GEM messages">
+                    <ListBox ItemsSource="{Binding SecsLog}" FontFamily="Consolas"/>
+                </TabItem>
+                <TabItem Header="History">
+                    <ListBox ItemsSource="{Binding History}" DisplayMemberPath="Display"
+                             FontFamily="Consolas"/>
+                </TabItem>
+            </TabControl>
+        </Grid>
     </Grid>
 </Window>

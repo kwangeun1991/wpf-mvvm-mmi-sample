@@ -25,3 +25,23 @@ public sealed class BlockingEquipmentService : IEquipmentService
     public Task RunJobAsync(JobItem job, CancellationToken cancellationToken)
         => Task.Delay(Timeout.Infinite, cancellationToken);
 }
+
+/// <summary>Keeps recipes and history in memory, so ViewModel tests need no database.</summary>
+public sealed class InMemoryRecipeRepository : IRecipeRepository
+{
+    private readonly Dictionary<string, List<RecipeStep>> _recipes = new();
+    private readonly List<RunRecord> _history = new();
+
+    public IReadOnlyList<string> GetRecipeNames() => _recipes.Keys.OrderBy(n => n).ToList();
+
+    public IReadOnlyList<RecipeStep>? LoadRecipe(string name)
+        => _recipes.TryGetValue(name, out var steps) ? steps.ToList() : null;
+
+    public void SaveRecipe(string name, IReadOnlyList<RecipeStep> steps)
+        => _recipes[name] = steps.ToList();
+
+    public void AddHistory(RunRecord record) => _history.Add(record);
+
+    public IReadOnlyList<RunRecord> GetHistory(int limit)
+        => Enumerable.Reverse(_history).Take(limit).ToList();
+}
