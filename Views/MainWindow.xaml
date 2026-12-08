@@ -1,0 +1,70 @@
+<Window x:Class="WpfMvvmSample.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MMI Recipe Runner (WPF MVVM sample)" Height="480" Width="720"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top bar: commands are bound, there is no click handler in code-behind -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="Start" Command="{Binding StartCommand}" Width="80" Margin="0,0,8,0"/>
+            <Button Content="Stop" Command="{Binding StopCommand}" Width="80" Margin="0,0,8,0"/>
+            <Button Content="Reset" Command="{Binding ResetCommand}" Width="80" Margin="0,0,16,0"/>
+            <CheckBox Content="Include alarm step" IsChecked="{Binding IncludeAlarmJob}"
+                      VerticalAlignment="Center"/>
+            <TextBlock Text="Status:" Margin="24,0,4,0" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding StatusText}" FontWeight="Bold" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- Job list: row color follows JobItem.Status -->
+        <ListView Grid.Row="1" ItemsSource="{Binding Jobs}">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="110"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Name}"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="SemiBold">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="Gray"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Status}" Value="Running">
+                                            <Setter Property="Foreground" Value="DodgerBlue"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="Done">
+                                            <Setter Property="Foreground" Value="SeaGreen"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="Failed">
+                                            <Setter Property="Foreground" Value="Crimson"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="Canceled">
+                                            <Setter Property="Foreground" Value="DarkOrange"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <TextBlock Grid.Row="2" Text="Log" FontWeight="Bold" Margin="0,8,0,4"/>
+        <ListBox Grid.Row="3" ItemsSource="{Binding Logs}" FontFamily="Consolas"/>
+    </Grid>
+</Window>
